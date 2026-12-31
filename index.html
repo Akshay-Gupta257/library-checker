@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Library Checker</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #18231d; background: #f3f6f2; }
+    body { margin: 0; padding: 48px 18px; }
+    main { max-width: 620px; margin: auto; }
+    h1 { margin-bottom: 8px; font-size: 2rem; }
+    .intro { color: #52625a; margin-top: 0; }
+    form, #result { margin-top: 24px; padding: 24px; background: white; border: 1px solid #dce5df; border-radius: 14px; }
+    label { display: block; margin: 16px 0 6px; font-weight: 650; }
+    input { box-sizing: border-box; width: 100%; padding: 11px 12px; border: 1px solid #b9c8bf; border-radius: 8px; font: inherit; }
+    button { margin-top: 20px; padding: 11px 18px; border: 0; border-radius: 8px; color: white; background: #176b49; font: inherit; font-weight: 650; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    #result[hidden] { display: none; }
+    .verdict { padding: 12px; border-radius: 8px; background: #edf5ef; }
+    .bad { background: #fff0ed; }
+    li { margin: 10px 0; }
+    .muted { color: #52625a; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Library Checker</h1>
+    <p class="intro">Check a GitHub repository and look up known issues for one npm package version.</p>
+    <form id="checker">
+      <label for="repoUrl">GitHub repository URL</label>
+      <input id="repoUrl" name="repoUrl" type="url" placeholder="https://github.com/owner/repository" required>
+      <label for="packageName">npm package name</label>
+      <input id="packageName" name="packageName" placeholder="example-package" required>
+      <label for="version">Package version</label>
+      <input id="version" name="version" placeholder="1.2.3" required>
+      <button id="submit" type="submit">Check library</button>
+    </form>
+    <section id="result" aria-live="polite" hidden></section>
+  </main>
+  <script>
+    const form = document.querySelector('#checker');
+    const result = document.querySelector('#result');
+    const button = document.querySelector('#submit');
+    const safe = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      button.disabled = true;
+      button.textContent = 'Checking…';
+      result.hidden = false;
+      result.textContent = 'Checking GitHub and OSV through Produck…';
+      try {
+        const response = await fetch('/check', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(Object.fromEntries(new FormData(form))) });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'The check failed.');
+        if (data.securityError) {
+          result.innerHTML = `<h2>${safe(data.repo.name)}</h2><p><strong>Stars:</strong> ${safe(data.repo.stars.toLocaleString())}</p><p><strong>Last code update:</strong> ${data.repo.pushedAt ? safe(new Date(data.repo.pushedAt).toLocaleString()) : 'Unknown'}</p><p class="verdict bad"><strong>Could not check:</strong> ${safe(data.securityError)}</p>`;
+          return;
+        }
+        const issues = data.vulnerabilities;
+        result.innerHTML = `<h2>${safe(data.repo.name)}</h2><p><strong>Stars:</strong> ${safe(data.repo.stars.toLocaleString())}</p><p><strong>Last code update:</strong> ${data.repo.pushedAt ? safe(new Date(data.repo.pushedAt).toLocaleString()) : 'Unknown'}</p><p><strong>GitHub data source:</strong> ${safe(data.repo.githubSource || 'Produck')}</p><h3>npm package security</h3>`;
+        if (issues.length) {
+          result.innerHTML += `<p class="verdict bad"><strong>Verdict:</strong> Known issues found (${issues.length}).</p><ul>${issues.map(v => `<li><strong>${safe(v.id || 'Security issue')}</strong>${v.summary ? ` — ${safe(v.summary)}` : ''}</li>`).join('')}</ul>`;
+        } else result.innerHTML += '<p class="verdict"><strong>Verdict:</strong> No known issues found for this npm package version in OSV.</p>';
+        result.innerHTML += '<p class="muted">The security lookup covers only the package and version entered, not every dependency in the repository.</p>';
+      } catch (error) {
+        result.innerHTML = `<p class="verdict bad"><strong>Could not check:</strong> ${safe(error.message)}</p>`;
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Check library';
+      }
+    });
+  </script>
+</body>
+</html>
