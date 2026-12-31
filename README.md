@@ -16,7 +16,7 @@ Check a library before you use it. Enter a GitHub repo, npm package and version 
 
  Run
 
-PowerShell:
+PowerShell
 
 $env:PRODUCK\_API\_KEY = "your-key"
 
@@ -26,7 +26,7 @@ Open http://localhost:3000
 
 
 
-\## Limitation
+ Limitation
 
 It checks only the package and version entered, not every dependency.
 
